@@ -1,67 +1,49 @@
 ---
 name: agent-delegation
 description: >-
-  Delegates work to a separate CLI agent, collects its result, and resumes its sessions. Use for
-  requests to delegate work to or get a second opinion from Codex, Claude Code, OpenCode, Pi, or
-  Antigravity (agy), or when the user requests external CLI delegation without choosing a tool.
-  Also use for follow-ups to these delegated sessions.
+  Delegate work to a separate CLI agent, collect its reply, or resume its session. Use when
+  the user asks for external CLI delegation or a second opinion from Codex, Claude Code,
+  OpenCode, Pi, or Antigravity (agy), including requests that leave the CLI choice open.
 license: MIT
 metadata:
-  version: 0.0.1
+  version: 0.0.2
 ---
 
 # Agent Delegation
 
-Carry the user's assignment across the process boundary. The user defines the work, the expected
-outputs, and your role after dispatch.
-
 ## Choose the CLI
 
-Use the CLI the user names. For a continuation, use the CLI and workspace of the existing session.
-If the choice is open, use an available, configured CLI whose capabilities and permissions fit the
-assignment. Follow the user's preferences about provider and model. If their chosen CLI is blocked,
-report the blocker and confirm any material change before switching.
+Use the user's chosen CLI, provider, and model. If the choice is open, pick a configured CLI
+that can do the work within the requested permissions. If the chosen CLI is blocked, explain
+why and confirm any material change before switching.
 
-Use a shell and a supported CLI configured for its provider. Read the selected CLI's reference
-before launching it. Check local help when an option depends on the installed version.
+Read the relevant guide before launching. Check local help if a flag varies by version.
 
-| CLI | Binary | Reference |
+| CLI guide | Start | Resume |
 | --- | --- | --- |
-| Codex | `codex` | [references/codex.md](references/codex.md) |
-| Claude Code | `claude` | [references/claude.md](references/claude.md) |
-| OpenCode | `opencode` | [references/opencode.md](references/opencode.md) |
-| Pi | `pi` | [references/pi.md](references/pi.md) |
-| Antigravity | `agy` | [references/agy.md](references/agy.md) |
+| [Codex](references/codex.md) | `codex exec` | `resume` |
+| [Claude Code](references/claude.md) | `claude -p` | `--resume` |
+| [OpenCode](references/opencode.md) | `opencode run` | `--session` |
+| [Pi](references/pi.md) | `pi --mode json` | `--session` |
+| [Antigravity](references/agy.md) | `agy --print` | `--conversation` |
 
-The shell examples use `brief` for the absolute path to the prompt file and `run_dir` for a fresh
-private output directory, which you can create with `run_dir=$(mktemp -d)`. Resume examples also
-use `delta` for the follow-up prompt file and `session_id` for the recorded identifier. Adapt the
-example's access settings to the assignment.
+## Delegate and collect
 
-## Hand off and collect
+The Bash examples use `brief` for the absolute path to the prompt file. Create a fresh
+private output directory for each turn with `run_dir=$(mktemp -d)`.
 
-1. **Give the agent enough context to act.** Pass the requested outcome, the relevant inputs it can
-   reach, any constraints it needs to follow, and where to return the result. Share only information
-   that can be sent to the selected provider. See [writing the brief](references/writing-the-brief.md)
-   for an optional template and guidance on independent assignments.
-2. **Launch with the appropriate access.** Match the CLI's workspace, tools, and permission settings
-   to the actions the assignment authorizes. Enforced isolation depends on effective CLI and host
-   controls. If the assignment needs a boundary you cannot enforce, report that blocker.
-   For overlapping writes, give each run a separate target or coordinate their order.
-3. **Capture the outcome.** Keep the process handle while it runs and the CLI's session identifier
-   if it reports one. Capture the response, errors, and any requested outputs. Wait when the user
-   expects a completed result. For dispatch-only handoffs, use the available background process
-   facility and return the current status and any handle useful for follow-up.
-4. **Return what the user asked for.** Distinguish launch, successful completion, and usable results.
-   Pass through the result for a relay. If the user requests further work, use the evidence needed
-   for that work and report any material gaps. See
-   [checking and returning results](references/verify-and-deliver.md) for incomplete runs,
-   verification, and integration.
+1. **Prepare the [brief](references/writing-the-brief.md).** Include the goal, accessible inputs,
+   constraints, and expected output. Share only material authorized for the selected provider.
+2. **Set access.** Run in the target workspace. Adapt the example's tools and permissions to
+   the task. If the CLI and host cannot enforce a required boundary, report the blocker.
+   Keep concurrent edits on separate targets, or run them in sequence.
+3. **Track the run.** Save the process handle, session ID, response, and diagnostics. For a
+   launch-only request, return the status and handle. Otherwise, wait for completion.
+4. **[Return the result](references/verify-and-deliver.md).** Relay, verify, or integrate it as
+   requested. Report missing outputs and blocked actions.
 
-## Continue a run
+## Resume a session
 
-Once the prior turn has ended, use its exact session ID and send the update, including any changed
-inputs or constraints. Preserve the intended workspace and reapply the relevant per-run options
-from the CLI reference. Use a latest-session shortcut only when you can establish that it selects
-the right session. If a run ended early, check for partial work or side effects before resuming or
-starting a new run.
+Wait for the previous turn to finish. Use the same CLI and workspace, restore the intended
+access settings, and pass the exact `session_id`. Set `delta` to the path of the follow-up
+prompt file. Use a latest-session shortcut only if you know which session it selects.

@@ -2,6 +2,7 @@
 
 import json
 import re
+import shlex
 import shutil
 import subprocess
 import unittest
@@ -13,19 +14,30 @@ SKILL_DIR = ROOT / "skills" / SKILL_NAME
 SKILL_MD = SKILL_DIR / "SKILL.md"
 REFS = SKILL_DIR / "references"
 
-# binary -> reference file, and the flags that reference must document
+# Binary -> required arguments in both examples, explicit session selector.
 IMPLEMENTERS = {
-    "codex": ("codex.md", ["exec", "--json", "-o", "-s", "resume"]),
-    "claude": ("claude.md", ["-p", "--permission-mode", "--output-format", "stream-json", "--resume"]),
-    "opencode": ("opencode.md", ["run", "--format", "--agent", "--auto", "--model", "--session"]),
-    "pi": ("pi.md", ["--mode", "--no-approve", "--tools", "--continue", "--session"]),
-    "agy": ("agy.md", ["--new-project", "--add-dir", "--print", "--sandbox", "--conversation"]),
+    "codex": (["exec", "--json", "-o", "-s"], "resume"),
+    "claude": (["-p", "--permission-mode", "--permission-prompts", "--tools", "--output-format"], "--resume"),
+    "opencode": (["run", "--format", "--agent"], "--session"),
+    "pi": (["--mode", "--no-approve", "--no-extensions", "--no-mcp", "--tools"], "--session"),
+    "agy": (["--output-format", "--print"], "--conversation"),
 }
 
 HELP_ARGS = {
     "codex": ["exec", "--help"],
     "opencode": ["run", "--help"],
 }
+
+
+def examples(binary):
+    text = (REFS / f"{binary}.md").read_text(encoding="utf-8")
+    return re.findall(r"```bash\n(.*?)\n```", text, flags=re.DOTALL)
+
+
+def command_args(snippet):
+    # Join shell continuations and normalize --flag=value without executing the example.
+    words = shlex.split(snippet.replace("\\\n", " "))
+    return [word.partition("=")[0] if word.startswith("--") else word for word in words]
 
 
 def read_frontmatter(text):
@@ -78,14 +90,12 @@ class ProgressiveDisclosureTest(unittest.TestCase):
     def test_skill_md_stays_an_overview(self):
         self.assertLess(len(self.body.splitlines()), 500)
 
-    def test_routing_says_when_to_load_each_reference(self):
-        for binary, (name, _) in IMPLEMENTERS.items():
+    def test_routing_pairs_each_guide_with_its_cli_and_session_selector(self):
+        for binary, (_, selector) in IMPLEMENTERS.items():
             with self.subTest(binary=binary):
-                self.assertRegex(
-                    self.body,
-                    rf"\|\s*[^|\n]*\|\s*`{binary}`\s*\|\s*\[[^\]\n]+\]\(references/{re.escape(name)}\)",
-                    "each CLI needs a routing row: binary -> the reference to read before dispatching",
-                )
+                row = next(line for line in self.body.splitlines() if f"(references/{binary}.md)" in line)
+                self.assertRegex(row, rf"`{binary}(?: |`)")
+                self.assertIn(f"`{selector}`", row)
 
     def test_local_markdown_links_resolve(self):
         pages = [ROOT / "README.md", SKILL_MD, *sorted(REFS.glob("*.md"))]
@@ -110,14 +120,28 @@ class ProgressiveDisclosureTest(unittest.TestCase):
 
 
 class PerAgentReferenceTest(unittest.TestCase):
+    def test_start_and_resume_use_the_intended_inputs(self):
+        for binary, (required, selector) in IMPLEMENTERS.items():
+            with self.subTest(binary=binary):
+                start, resume = examples(binary)[:2]
+                for snippet, prompt in [(start, "$brief"), (resume, "$delta")]:
+                    args = command_args(snippet)
+                    self.assertEqual(args[0], binary)
+                    self.assertIn(prompt, snippet)
+                    for arg in required:
+                        self.assertIn(arg, args)
+                self.assertNotIn(selector, command_args(start))
+                args = command_args(resume)
+                self.assertIn(selector, args)
+                self.assertEqual(args[args.index(selector) + 1], "$session_id")
+                if binary == "codex":
+                    self.assertLess(args.index("-s"), args.index("resume"))
+
     @unittest.skipUnless(shutil.which("bash"), "bash not installed")
     def test_dispatch_and_resume_examples_parse_as_shell(self):
-        for binary, (name, _) in IMPLEMENTERS.items():
+        for binary in IMPLEMENTERS:
             with self.subTest(binary=binary):
-                text = (REFS / name).read_text(encoding="utf-8")
-                snippets = re.findall(r"```bash\n(.*?)\n```", text, flags=re.DOTALL)
-                self.assertGreaterEqual(len(snippets), 2, "show dispatch and resume commands")
-                for snippet in snippets:
+                for snippet in examples(binary):
                     completed = subprocess.run(
                         ["bash", "-n"], input=snippet, capture_output=True, text=True, timeout=10
                     )
@@ -151,12 +175,9 @@ class ManifestTest(unittest.TestCase):
 class FlagParityTest(unittest.TestCase):
     """Compare documented flags with the installed CLI's own help output."""
 
-    def test_documented_flags_exist(self):
-        for binary, (name, flags) in IMPLEMENTERS.items():
+    def test_example_flags_exist(self):
+        for binary in IMPLEMENTERS:
             with self.subTest(binary=binary):
-                reference = (REFS / name).read_text(encoding="utf-8")
-                for flag in flags:
-                    self.assertIn(flag, reference, f"{name} does not document {binary} {flag}")
                 if shutil.which(binary) is None:
                     self.skipTest(f"{binary} not installed")
                 # Some CLIs put usage text on stderr even when help succeeds.
@@ -167,8 +188,13 @@ class FlagParityTest(unittest.TestCase):
                     timeout=120,
                 )
                 help_text = completed.stdout + completed.stderr
-                for flag in flags:
-                    self.assertIn(flag, help_text, f"{binary} does not advertise {flag}")
+                self.assertEqual(completed.returncode, 0, help_text)
+                advertised = set(re.findall(r"(?<![\w-])--?[a-zA-Z][\w-]*", help_text))
+                flags = {
+                    arg for snippet in examples(binary) for arg in command_args(snippet)
+                    if arg.startswith("-") and arg != "-"
+                }
+                self.assertFalse(flags - advertised, f"{binary} help lacks {flags - advertised}")
 
 
 if __name__ == "__main__":

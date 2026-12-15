@@ -1,72 +1,84 @@
 # Agent Delegation
 
-Hand work to a separate CLI agent and get the requested result back. The skill covers preparing the handoff, choosing access, collecting outputs, and resuming a session. Your request defines the assignment and what should happen with the result.
+Delegate a task to a separate CLI agent, collect its reply or files, and resume the session
+later. You can ask for a verbatim reply, a second opinion, or changes to your workspace.
 
 ## Usage
 
 ```text
-> Delegate the task below to Codex and return its reply verbatim.
-> Ask Claude Code for a second opinion on the following.
-> Give agy and Pi the same assignment independently, then compare their responses.
-> Resume the OpenCode session with this update.
+> Ask Codex to review this diff and return its reply verbatim.
+> Get a second opinion from Claude Code on the migration plan.
+> Ask agy and Pi to review the proposal independently, then compare their findings.
+> Resume the OpenCode session and apply the fix we chose.
 ```
 
-Name a CLI if you have a preference. For continuation, give the session ID when you have it. The skill can also use an available CLI that fits your request when you leave the choice open.
+Name a CLI or let the skill choose one that fits the task. For follow-ups, include the
+session ID if you have it.
 
-Start with [SKILL.md](skills/agent-delegation/SKILL.md). It links to the handoff and result guides and to the commands for each supported CLI.
+## Supported CLIs
 
-| CLI | Reference |
-| --- | --- |
-| Codex | [codex](skills/agent-delegation/references/codex.md) |
-| Claude Code | [claude](skills/agent-delegation/references/claude.md) |
-| OpenCode | [opencode](skills/agent-delegation/references/opencode.md) |
-| Pi | [pi](skills/agent-delegation/references/pi.md) |
-| Antigravity | [agy](skills/agent-delegation/references/agy.md) |
+Start with [SKILL.md](skills/agent-delegation/SKILL.md). Each guide shows how to start a run,
+read its output, and resume by ID. The versions below were checked on 2026-12-15.
+
+| CLI guide | Version | Session ID |
+| --- | --- | --- |
+| [Codex](skills/agent-delegation/references/codex.md) | 0.177.4 | `thread_id` |
+| [Claude Code](skills/agent-delegation/references/claude.md) | 2.1.347 | `session_id` |
+| [OpenCode](skills/agent-delegation/references/opencode.md) | 2.5.1 | `sessionID` |
+| [Pi](skills/agent-delegation/references/pi.md) | 1.10.0 | `id` in the session header |
+| [Antigravity](skills/agent-delegation/references/agy.md) | 1.5.31 | `conversation_id` |
 
 ## Install
 
-### Option 1: `npx skills` (works with most agents)
+The skill is Markdown. You need a shell and at least one CLI configured for its provider.
+The examples use Bash syntax.
+
+### With `npx skills`
 
 ```bash
 npx skills add haowang02/agent-delegation
 ```
 
-Install for several agents at once without prompts:
+To install globally for all five agents without prompts, run this command.
 
 ```bash
-npx skills add haowang02/agent-delegation -g -y -a claude-code -a codex -a opencode -a antigravity -a pi
+npx skills add haowang02/agent-delegation -g -y \
+  -a claude-code -a codex -a opencode -a antigravity-cli -a pi
 ```
 
-### Option 2: Claude Code plugin
+### Claude Code plugin
 
 ```text
 /plugin marketplace add haowang02/agent-delegation
 /plugin install agent-delegation@agent-delegation
 ```
 
-### Option 3: Codex skill installer
+### Codex skill installer
 
 ```text
 $skill-installer install https://github.com/haowang02/agent-delegation/tree/main/skills/agent-delegation
 ```
 
-### Option 4: Manual
+### Manual installation
+
+Clone the repository and link the skill into the directories your agents use, skipping existing installs.
 
 ```bash
 git clone https://github.com/haowang02/agent-delegation.git ~/.local/share/agent-delegation
-for d in ~/.claude/skills ~/.agents/skills ~/.gemini/config/skills; do
-  mkdir -p "$d" && ln -sfn ~/.local/share/agent-delegation/skills/agent-delegation "$d/agent-delegation"
+for d in ~/.agents/skills ~/.claude/skills ~/.config/opencode/skills ~/.gemini/config/skills; do
+  mkdir -p "$d"
+  if [[ ! -e "$d/agent-delegation" && ! -L "$d/agent-delegation" ]]; then
+    ln -s ~/.local/share/agent-delegation/skills/agent-delegation "$d/agent-delegation"
+  fi
 done
 ```
 
-## Requirements
-
-Use a shell and at least one supported CLI installed and configured for its provider. Check that the selected CLI can reach the inputs and enforce any boundaries your task requires. The skill itself ships as Markdown, and its command examples use Bash-compatible syntax.
-
 ## Validation
 
-Run `python3 -m unittest discover -s tests -v` to check skill packaging, links, and the availability of core flags in locally installed CLIs. Help output checks option availability. Provider access, effective permissions, and result formats can vary by installation.
+Run `python3 -m unittest discover -s tests -v` to check packaging, links, Bash syntax, and
+the example flags against each installed CLI's help. These checks skip missing CLIs and
+do not send prompts or test provider access.
 
 ## License
 
-MIT
+[MIT](LICENSE)

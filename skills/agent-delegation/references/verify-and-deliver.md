@@ -1,35 +1,27 @@
 # Check and return the result
 
-Use the requested handoff to decide how much to do after the CLI returns. A verbatim relay can end
-with the response and its status. A verified result needs evidence against the assignment. A request
-to integrate or publish work also needs the relevant authorization.
+## Check completion
 
-## Identify what came back
+Check the exit code, the CLI's completion or error events, and the output named in the brief.
+A run can exit successfully even when a tool request was denied. An interrupted run may have
+left usable files or completed an external action.
 
-- Check the exit status and the completion or error indicators described in the CLI reference.
-  A zero exit code can coexist with denied tools, missing output, or an incomplete result.
-- Locate the response or output named in the brief. CLI events and progress messages can help locate
-  it. Inspect the actual output when the assignment depends on it.
-- Apply the checks relevant to the requested role. For a claim, consult its source if verification
-  was requested. For an artifact, open it and check the requested content or behavior. For a shared
-  workspace change, compare with its starting state and account for pre-existing work.
-- Report material gaps, denied actions, and checks you could not perform. Attribute claims to the
-  delegated agent when you are relaying its answer.
+## Match the user's request
 
-## Recover incomplete runs
+- **Relay.** Attribute the reply to the agent. For a verbatim relay, keep any status notes
+  separate from the original text.
+- **Verify.** Check claims against sources or test the artifact as the user will use it.
+  For workspace edits, compare the changes with the starting state to protect existing work.
+- **Integrate.** Resolve conflicting results using the user's criteria and the available
+  evidence. Apply only authorized changes. Let the user make any decisions they reserved.
 
-If the process is still active, use its handle to monitor or steer it as the CLI allows. A cancelled,
-failed, or timed-out run can leave changes or complete an external action before returning. Check
-what happened before retrying, especially if repeating the action could apply it twice.
+Return the answer, artifact location, or status. Flag unresolved issues and include the CLI
+and session ID when useful for follow-up.
 
-Resume a usable session when its context helps with the correction. Send the missing or corrected
-instructions and keep the same authorization boundary. Start a fresh run when existing context
-would mislead the recipient or the session is unavailable. Preserve existing work when deciding
-where the new run should operate.
+## Recover an incomplete run
 
-## Finish the requested handoff
+If the process is active, use its handle to monitor or steer it. Before retrying, check for
+partial changes and external effects to avoid duplicating work.
 
-Return the answer, artifact location, or run status the user asked for. Include any necessary follow-up,
-such as unresolved issues or the CLI and session ID for resumption. When asked to combine results,
-resolve differences using the task's criteria and the available evidence. Leave decisions and actions
-with the party the user assigned them to.
+Resume with a correction if the prior context is useful. Start fresh if the session is
+unavailable or its context would mislead the agent. Keep the same permission boundaries.
